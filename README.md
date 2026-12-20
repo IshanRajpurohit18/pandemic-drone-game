@@ -46,3 +46,4 @@ Open `index.html` in any browser. Or host it and share the link.
 | 🍚 Food Rations | 2.5 kg | ₹800 |
 
 Pick quantities (per-item maxes apply) so total weight ≤ 10 kg, maximizing total ₹. After launch, your load is compared against the **greedy** solution (highest ₹/kg first) and the **true optimal** (bounded knapsack DP).
+Trigger Pages build
