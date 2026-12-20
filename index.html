@@ -475,17 +475,24 @@ function show(id){
   document.getElementById(id).classList.remove('hidden');
   if(id==='qrscreen') regenQR();
 }
-let welcomed = false;
+let welcomed = false, welcomedSpoken = false;
 function pickDevice(d){
   const first = !welcomed; welcomed = true;
-  if(first) speak('pick');
+  if(!welcomedSpoken){ speak('pick'); }   // no separate welcome needed here; it played on load
   if(d==='laptop'){
     show('qrscreen');
-    setTimeout(()=>speak('qr'), first ? 9000 : 500);
+    setTimeout(()=>speak('qr'), first ? 7000 : 500);
   } else {
-    startGame(first ? 9000 : 0);   // let the welcome finish, then start step 1
+    startGame(first ? 7000 : 0);
   }
 }
+// welcome plays on load; if the browser blocks it (no prior tap), replay on first interaction
+function welcome(){
+  if(welcomedSpoken) return;
+  welcomedSpoken = true;
+  speak('welcome');
+}
+document.addEventListener('pointerdown', welcome, {once:true, capture:true});
 function startGame(delay=0){
   show('game');
   resetLoad(true);   // resets items; starts the mission timer
@@ -498,7 +505,7 @@ function siteURL(){
   // When hosted on GitHub Pages, use the real URL; otherwise point to the live link
   if(location.protocol === 'http:' || location.protocol === 'https:')
     return location.href;
-  return liveURL; // file:// or local — encode the live GitHub Pages URL
+  return liveURL; // file://, cowork-file:// or local — encode the live GitHub Pages URL
 }
 function regenQR(){
   const box = document.getElementById('qrcode');
@@ -760,7 +767,8 @@ function toast(msg){
 /* ---------- voice guide (step-based narrator) ---------- */
 const VOICE = {
   en: {
-    pick: "Welcome to Pandemic Drone Delivery. Step one: tap Mobile to play right here, or tap Laptop and scan the QR code on your phone. Which one are you using?",
+    welcome: "Hello, and welcome to Pandemic Drone Delivery! The city is in lockdown, and the hospital is waiting for medicine. Your rescue drone can carry ten kilograms at most. Your job is simple: choose the supplies that deliver the most value. First, tell me: are you on a mobile phone, or a laptop?",
+    pick: "Choose how you want to play. Tap Mobile to jump straight into the mission, or Laptop for the QR code.",
     pickMobile: "Great. You are on your phone. Let's load the drone.",
     pickLaptop: "You picked Laptop. I will show you a QR code. Scan it with your phone, or tap Play on this screen instead.",
     qr: "Scan this QR code with your phone to open the mission, or just tap Play on this screen and load the drone right here.",
@@ -780,7 +788,8 @@ const VOICE = {
     again: "Let's run it again. Step one: load the supplies under ten kilograms."
   },
   hi: {
-    pick: "पैंडेमिक ड्रोन डिलीवरी में आपका स्वागत है। पहला कदम: मोबाइल चुनें और यहीं खेलें, या लैपटॉप चुनकर फोन में QR कोड स्कैन करें। आप कहां खेल रहे हैं?",
+    welcome: "नमस्ते! पैंडेमिक ड्रोन डिलीवरी में आपका स्वागत है! शहर में लॉकडाउन है और अस्पताल को दवाइयां ज़रूरत हैं। आपका रेस्क्यू ड्रोन ज़्यादा से ज़्यादा दस किलोग्राम उठा सकता है। आपका काम है: ऐसे सामान चुनिए जो सबसे ज़्यादा मूल्य डिलीवर करें। पहले बताइए: आप मोबाइल फोन पर हैं, या लैपटॉप पर?",
+    pick: "बताइए आप कहां खेल रहे हैं। मोबाइल चुनकर सीधे मिशन में जाएं, या लैपटॉप चुनकर QR कोड पाएं।",
     pickMobile: "बहुत बढ़िया। आप फोन पर हैं। चलिए ड्रोन में सामान भरते हैं।",
     pickLaptop: "आपने लैपटॉप चुना। मैं QR कोड दिखाऊंगा। फोन से स्कैन करें, या इसी स्क्रीन पर खेलने के बटन दबाएं।",
     qr: "इस QR कोड को फोन से स्कैन करके मिशन खोलें, या इसी स्क्रीन पर खेलने के बटन दबाकर यहीं ड्रोन भरें।",
@@ -790,7 +799,7 @@ const VOICE = {
     firstItem: "अच्छा, आपने पहली चीज़ भर दी। और भरते जाइए, पर वज़न की पट्टी को दस किलोग्राम से ऊपर जाने न दें।",
     nearFull: "सावधान, ड्रोन लगभग भर गया है। एक और भारी चीज़ लिमिट पार कर सकती है।",
     over: "लिमिट पार हो गई। ड्रोन दस किलोग्राम से ज़्यादा नहीं उठा सकता। उड़ान से पहले कुछ चीज़ें हटाइए।",
-    timer30: "जल्दी कीजिए। सत्तर पंद्रह सेकंड बचे हैं। तैयार हों तो अब ही लॉंच कीजिए।",
+    timer30: "जल्दी कीजिए। तीस सेकंड बचे हैं। तैयार हों तो अभी लॉंच कीजिए।",
     hint: "ग्रीडी सलाह। रूपए प्रति किलो के हिसाब से क्रम बनाइए, और सबसे पहले ज़्यादा मूल्य वाले भरें। यही ग्रीडी रणनीति है।",
     drop: "तीसरा कदम, पूरा हुआ। ड्रोन उड़ रहा है। अस्पताल के ऊपर है और अब सामान छोड़ रहा है।",
     resultPerfect: "अदभुत। आपने सबसे अच्छा लोड डिलीवर किया। अस्पताल बचा। मास्टर पायलट!",
@@ -799,7 +808,8 @@ const VOICE = {
     again: "फिर से खेलते हैं। पहला कदम: दस किलोग्राम से कम सामान भरिए।"
   }
 };
-let voiceLang = 'en', voiceOn = true;
+let voiceLang = (navigator.language || '').toLowerCase().startsWith('hi') ? 'hi' : 'en';
+let voiceOn = true;
 let narration = { step: 0, warnedNear: false, warnedOver: false, warned30: false, itemAdded: false };
 
 function speak(key){
@@ -864,6 +874,10 @@ function toggleLang(){
 }
 
 buildScene(); buildItems(); resetLoad(true);
+document.getElementById('langIcon').textContent = voiceLang==='hi' ? '🇮🇳' : '🇬🇧';
+document.getElementById('langLabel').textContent = voiceLang==='hi' ? 'Hindi' : 'English';
+welcome();
+if('speechSynthesis' in window) speechSynthesis.onvoiceschanged = function(){};
 </script>
 </body>
 </html>
