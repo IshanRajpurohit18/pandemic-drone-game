@@ -235,6 +235,15 @@ h1 .hl{color:var(--cyan)}
   z-index:60;transition:transform .3s;box-shadow:0 10px 30px rgba(0,0,0,.5)}
 .toast.show{transform:translateX(-50%) translateY(0)}
 
+/* voice dock */
+.voice-dock{position:fixed;right:16px;bottom:16px;z-index:45;display:flex;gap:8px;align-items:center}
+.vbtn{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:10px 15px;
+  color:var(--ink);font-size:14px;font-weight:700;cursor:pointer;transition:.2s;font-family:inherit}
+.vbtn:hover{border-color:rgba(55,226,216,.5)}
+.vbtn.on{border-color:rgba(55,226,216,.55);color:var(--cyan)}
+.vbtn small{font-size:9px;display:block;letter-spacing:1px;color:var(--muted);font-weight:600;margin-top:1px}
+@media(max-width:640px){.vbtn{padding:9px 12px;font-size:13px}}
+
 footer{margin-top:40px;text-align:center;color:var(--muted);font-size:12px;letter-spacing:1px}
 </style>
 </head>
@@ -249,7 +258,7 @@ footer{margin-top:40px;text-align:center;color:var(--muted);font-size:12px;lette
   Choose the quantities that deliver the <b>most value</b> — and first, tell us how you're playing.</p>
 
   <div class="devices">
-    <div class="device" onclick="pickDevice('mobile')">
+    <div class="device" onclick="speak('pick');pickDevice('mobile')">
       <span class="tag">PHONE</span>
       <span class="icon">📱</span>
       <h3>Mobile</h3>
@@ -419,6 +428,16 @@ footer{margin-top:40px;text-align:center;color:var(--muted);font-size:12px;lette
 
 <div id="toast" class="toast"></div>
 
+<!-- ================= VOICE GUIDE ================= -->
+<div class="voice-dock">
+  <button class="vbtn on" id="voicePlay" onclick="toggleVoice()">
+    <span id="voiceIcon">🔊</span><span id="voiceLabel">Guide</span>
+  </button>
+  <button class="vbtn" id="langBtn" onclick="toggleLang()">
+    <span id="langIcon">🇮🇳</span><span id="langLabel">Hindi</span>
+  </button>
+</div>
+
 <script>
 const CAPACITY = 10; // kg
 
@@ -439,6 +458,9 @@ function show(id){
   ['picker','qrscreen','game'].forEach(s=>document.getElementById(s).classList.add('hidden'));
   document.getElementById(id).classList.remove('hidden');
   if(id==='qrscreen') regenQR();
+  if(id==='picker') speak('pick');
+  if(id==='qrscreen') speak('qr');
+  if(id==='game') speak('game');
 }
 function pickDevice(d){
   if(d==='laptop'){ show('qrscreen'); }
@@ -451,8 +473,7 @@ function startGame(){
 
 /* ---------- QR ---------- */
 function siteURL(){
-  // Set this to your GitHub Pages URL once you've hosted the repo (used only when opened as a local file)
-  const liveURL = 'https://IshanRajpurohit18.github.io/pandemic-drone-game/';
+  const liveURL = 'https://sarlayash.github.io/Airbridge-Greedy-Algorithm-Game/';
   // When hosted on GitHub Pages, use the real URL; otherwise point to the live link
   if(location.protocol === 'http:' || location.protocol === 'https:')
     return location.href;
@@ -644,14 +665,16 @@ function showHint(){
   const g = greedySolution();
   const t = totals(g);
   toast(`Greedy advisor: load ${t.n} items — ₹${t.v.toLocaleString('en-IN')} value, ${t.w.toFixed(1)} kg. (Highest ₹/kg first.)`);
+  speak('hint');
 }
 function launch(){
   if(launched) return;
   const t = totals();
-  if(t.w > CAPACITY){ toast('Drone is over 10 kg — remove items before launch!'); return; }
+  if(t.w > CAPACITY){ toast('Drone is over 10 kg — remove items before launch!'); speak('over'); return; }
   launched = true; clearInterval(timerId);
   const drone = document.getElementById('drone');
   drone.classList.add('flying');
+  speak('drop');
   // hover over the hospital, release the cargo one box at a time, then fly away
   setTimeout(()=>dropCargo(), 1300);
   setTimeout(()=>{
@@ -676,20 +699,21 @@ function showResult(t){
   document.getElementById('mGreedy').textContent = '₹'+g.v.toLocaleString('en-IN');
   document.getElementById('mOptimal').textContent = '₹'+o.v.toLocaleString('en-IN');
   const verdict = document.getElementById('mVerdict');
-  let emoji, title;
+  let emoji, title, voiceKey;
   if(t.v >= o.v){ verdict.className='verdict good'; verdict.textContent='Supplies dropped at the hospital — perfect load, nothing beats this! 🏆';
-    emoji='🏆'; title='Master Pilot!'; }
+    emoji='🏆'; title='Master Pilot!'; voiceKey='resultPerfect'; }
   else if(t.v >= g.v){ verdict.className='verdict good'; verdict.textContent='Outsmarted the greedy strategy. The hospital just got a brilliant drop.';
-    emoji='🚀'; title='Superior Load!'; }
+    emoji='🚀'; title='Superior Load!'; voiceKey='resultPerfect'; }
   else if(t.v > o.v*0.75){ verdict.className='verdict mid'; verdict.textContent='Delivery complete — a few more high-value/weight items would have topped it.';
-    emoji='👍'; title='Good Delivery!'; }
+    emoji='👍'; title='Good Delivery!'; voiceKey='resultGood'; }
   else { verdict.className='verdict bad'; verdict.textContent='The drop is light. Try high ₹/kg items first — that\'s the greedy idea.';
-    emoji='🫧'; title='Light Delivery…'; }
+    emoji='🫧'; title='Light Delivery…'; voiceKey='resultLight'; }
   document.getElementById('mEmoji').textContent = emoji;
   document.getElementById('mTitle').textContent = title;
   document.getElementById('mBody').textContent =
     `You delivered ${t.n} supplies weighing ${t.w.toFixed(1)} kg worth ₹${t.v.toLocaleString('en-IN')} to the hospital.`;
   document.getElementById('modal').classList.remove('hidden');
+  speak(voiceKey);
 }
 function closeModal(){ document.getElementById('modal').classList.add('hidden'); }
 function playAgain(){ closeModal(); resetLoad(); }
@@ -700,6 +724,62 @@ function toast(msg){
   el.textContent = msg; el.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(()=>el.classList.remove('show'), 3200);
+}
+
+/* ---------- voice guide ---------- */
+const VOICE = {
+  en: {
+    pick: "Pandemic Drone Delivery. Choose how you want to play. Tap Mobile to jump straight in, or Laptop for the QR code.",
+    qr: "You are on a laptop. Scan the QR code with your phone to play, or tap Play on this screen.",
+    game: "Mission briefing. Your drone can carry ten kilograms at most. Six supplies are waiting. Each has a weight and a rupee value. Use plus and minus to set quantities. Keep the total under ten kilograms, and maximize the value you deliver. A good greedy idea: pick the items with the most value per kilogram first. You have ninety seconds. Tap Launch delivery when ready.",
+    over: "Careful. The drone is over ten kilograms. Remove some items before launch.",
+    drop: "Drone launching. Hovering over the hospital. Dropping the supplies now.",
+    resultPerfect: "Perfect! You delivered the best possible load. The hospital is saved. Master Pilot!",
+    resultGood: "Delivery complete. Good work. Try high value per kilogram items next time to improve.",
+    resultLight: "Delivery complete, but the load was light. Remember the greedy trick: value per kilogram first.",
+    hint: "Greedy tip: fill the drone with the highest value per kilogram items first."
+  },
+  hi: {
+    pick: "पैंडेमिक ड्रोन डिलीवरी। बताइए आप कहां खेल रहे हैं। मोबाइल पर टैप करके सीधे मिशन शुरू करें, या लैपटॉप चुनें और QR कोड पाएं।",
+    qr: "आप लैपटॉप पर हैं। फोन से QR कोड स्कैन करके खेलें, या इसी स्क्रीन पर खेलने के बटन दबाएं।",
+    game: "मिशन ब्रीफिंग। आपका ड्रोन ज़्यादा से ज़्यादा दस किलोग्राम उठा सकता है। छह सामान तैयार हैं। हर एक का वज़न और मूल्य अलग है। प्लस और माइनस से संख्या चुनें। कुल वज़न दस किलोग्राम से ज़्यादा नहीं होना चाहिए, और मूल्य जितना संभव हो उतना ज़्यादा। ग्रीडी तरीका: सबसे पहले जिसका रूपए प्रति किलो सबसे ज़्यादा हो, वो उठाएं। आपके पास एक मिनट तीस सेकंड हैं। तैयार हों तो लॉंच डिलीवरी दबाएं।",
+    over: "सावधान। ड्रोन दस किलोग्राम से भारी है। उड़ान से पहले कुछ सामान हटाएं।",
+    drop: "ड्रोन उड़ रहा है। अस्पताल के ऊपर से गुज़र रहा है। अब सामान छोड़ रहा है।",
+    resultPerfect: "शानदार! आपने सबसे अच्छा लोड डिलीवर किया। अस्पताल बचा। मास्टर पायलट!",
+    resultGood: "डिलीवरी पूरी हुई। अच्छा काम। अगली बार रूपए प्रति किलो ज़्यादा वाले सामान चुनकर बेहतर करें।",
+    resultLight: "डिलीवरी हुई, पर लोड हल्का रहा। याद रखिए: पहले सबसे ज़्यादा रूपए प्रति किलो वाले सामान उठाएं।",
+    hint: "ग्रीडी सलाह: सबसे पहले जिनकी रूपए प्रति किलो दर सबसे ज़्यादा है, उन्हें ड्रोन में भरें।"
+  }
+};
+let voiceLang = 'en', voiceOn = true;
+function speak(key){
+  if(!voiceOn || !('speechSynthesis' in window)) return;
+  const text = VOICE[voiceLang][key];
+  if(!text) return;
+  try{
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = voiceLang==='hi' ? 'hi-IN' : 'en-IN';
+    const vs = speechSynthesis.getVoices();
+    const match = vs.find(v=>v.lang && v.lang.startsWith(voiceLang==='hi'?'hi':'en'));
+    if(match) u.voice = match;
+    speechSynthesis.speak(u);
+  }catch(e){}
+}
+function toggleVoice(){
+  voiceOn = !voiceOn;
+  const b = document.getElementById('voicePlay');
+  document.getElementById('voiceIcon').textContent = voiceOn ? '🔊' : '🔇';
+  document.getElementById('voiceLabel').textContent = voiceOn ? 'Guide' : 'Muted';
+  b.classList.toggle('on', voiceOn);
+  if(!voiceOn && 'speechSynthesis' in window) speechSynthesis.cancel();
+  else speak(document.getElementById('game').classList.contains('hidden') ? 'pick' : 'game');
+}
+function toggleLang(){
+  voiceLang = voiceLang==='en' ? 'hi' : 'en';
+  document.getElementById('langIcon').textContent = voiceLang==='hi' ? '🇮🇳' : '🇬🇧';
+  document.getElementById('langLabel').textContent = voiceLang==='hi' ? 'Hindi' : 'English';
+  if(voiceOn) speak(document.getElementById('game').classList.contains('hidden') ? 'pick' : 'game');
 }
 
 buildScene(); buildItems(); resetLoad(true);
