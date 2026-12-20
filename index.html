@@ -237,6 +237,16 @@ h1 .hl{color:var(--cyan)}
 
 /* voice dock */
 .voice-dock{position:fixed;right:16px;bottom:16px;z-index:45;display:flex;gap:8px;align-items:center}
+/* step bar */
+.steps{display:flex;gap:8px;margin-bottom:18px;flex-wrap:wrap}
+.step{flex:1;min-width:150px;background:var(--card);border:1px solid var(--line);border-radius:12px;
+  padding:10px 14px;font-size:13px;font-weight:700;color:var(--muted);display:flex;align-items:center;gap:9px;transition:.25s}
+.step span{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--card2);
+  font-size:12px;flex-shrink:0}
+.step.active{color:var(--ink);border-color:rgba(55,226,216,.5)}
+.step.active span{background:var(--cyan);color:#04231f}
+.step.done{color:var(--cyan)}
+.step.done span{background:rgba(55,226,216,.2);color:var(--cyan)}
 .vbtn{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:10px 15px;
   color:var(--ink);font-size:14px;font-weight:700;cursor:pointer;transition:.2s;font-family:inherit}
 .vbtn:hover{border-color:rgba(55,226,216,.5)}
@@ -258,7 +268,7 @@ footer{margin-top:40px;text-align:center;color:var(--muted);font-size:12px;lette
   Choose the quantities that deliver the <b>most value</b> — and first, tell us how you're playing.</p>
 
   <div class="devices">
-    <div class="device" onclick="speak('pick');pickDevice('mobile')">
+    <div class="device" onclick="pickDevice('mobile')">
       <span class="tag">PHONE</span>
       <span class="icon">📱</span>
       <h3>Mobile</h3>
@@ -307,6 +317,12 @@ footer{margin-top:40px;text-align:center;color:var(--muted);font-size:12px;lette
     <div style="display:flex;align-items:center">
       <button class="btn ghost hintbtn" onclick="showHint()">💡 Greedy hint</button>
     </div>
+  </div>
+
+  <div class="steps" id="steps">
+    <div class="step" id="st1"><span>1</span>Load supplies (under 10 kg)</div>
+    <div class="step" id="st2"><span>2</span>Check the ₹/kg greedy pick</div>
+    <div class="step" id="st3"><span>3</span>Launch the delivery</div>
   </div>
 
   <div class="sky" id="sky">
@@ -458,17 +474,22 @@ function show(id){
   ['picker','qrscreen','game'].forEach(s=>document.getElementById(s).classList.add('hidden'));
   document.getElementById(id).classList.remove('hidden');
   if(id==='qrscreen') regenQR();
-  if(id==='picker') speak('pick');
-  if(id==='qrscreen') speak('qr');
-  if(id==='game') speak('game');
 }
+let welcomed = false;
 function pickDevice(d){
-  if(d==='laptop'){ show('qrscreen'); }
-  else { startGame(); }
+  const first = !welcomed; welcomed = true;
+  if(first) speak('pick');
+  if(d==='laptop'){
+    show('qrscreen');
+    setTimeout(()=>speak('qr'), first ? 9000 : 500);
+  } else {
+    startGame(first ? 9000 : 0);   // let the welcome finish, then start step 1
+  }
 }
-function startGame(){
+function startGame(delay=0){
   show('game');
-  resetLoad(true);   // resets items; starts the mission timer only when the game is shown
+  resetLoad(true);   // resets items; starts the mission timer
+  if(delay) setTimeout(runSteps, delay); else runSteps();
 }
 
 /* ---------- QR ---------- */
@@ -525,6 +546,7 @@ function changeQty(id,d){
   const it = ITEMS.find(x=>x.id===id);
   qty[id] = Math.min(it.max, Math.max(0,(qty[id]||0)+d));
   updateUI();
+  announceLoad();
 }
 function resetLoad(quiet){
   qty = {}; launched = false;
@@ -532,7 +554,11 @@ function resetLoad(quiet){
   updateUI();
   if(timerId) clearInterval(timerId);
   timerVal = 90; renderTimer();
-  timerId = setInterval(()=>{ timerVal--; renderTimer(); if(timerVal<=0){ clearInterval(timerId); launch(); } },1000);
+  timerId = setInterval(()=>{
+    timerVal--; renderTimer();
+    if(timerVal===30 && !narration.warned30){ narration.warned30 = true; speak('timer30'); }
+    if(timerVal<=0){ clearInterval(timerId); launch(); }
+  },1000);
   if(!quiet) document.getElementById('cargoLabel').textContent = 'EMPTY CARGO BAY';
 }
 function renderTimer(){
@@ -716,7 +742,12 @@ function showResult(t){
   speak(voiceKey);
 }
 function closeModal(){ document.getElementById('modal').classList.add('hidden'); }
-function playAgain(){ closeModal(); resetLoad(); }
+function playAgain(){
+  closeModal();
+  resetLoad(true);
+  speak('again');
+  setTimeout(runSteps, 4000);
+}
 
 let toastTimer;
 function toast(msg){
@@ -726,32 +757,51 @@ function toast(msg){
   toastTimer = setTimeout(()=>el.classList.remove('show'), 3200);
 }
 
-/* ---------- voice guide ---------- */
+/* ---------- voice guide (step-based narrator) ---------- */
 const VOICE = {
   en: {
-    pick: "Pandemic Drone Delivery. Choose how you want to play. Tap Mobile to jump straight in, or Laptop for the QR code.",
-    qr: "You are on a laptop. Scan the QR code with your phone to play, or tap Play on this screen.",
-    game: "Mission briefing. Your drone can carry ten kilograms at most. Six supplies are waiting. Each has a weight and a rupee value. Use plus and minus to set quantities. Keep the total under ten kilograms, and maximize the value you deliver. A good greedy idea: pick the items with the most value per kilogram first. You have ninety seconds. Tap Launch delivery when ready.",
-    over: "Careful. The drone is over ten kilograms. Remove some items before launch.",
-    drop: "Drone launching. Hovering over the hospital. Dropping the supplies now.",
-    resultPerfect: "Perfect! You delivered the best possible load. The hospital is saved. Master Pilot!",
-    resultGood: "Delivery complete. Good work. Try high value per kilogram items next time to improve.",
-    resultLight: "Delivery complete, but the load was light. Remember the greedy trick: value per kilogram first.",
-    hint: "Greedy tip: fill the drone with the highest value per kilogram items first."
+    pick: "Welcome to Pandemic Drone Delivery. Step one: tap Mobile to play right here, or tap Laptop and scan the QR code on your phone. Which one are you using?",
+    pickMobile: "Great. You are on your phone. Let's load the drone.",
+    pickLaptop: "You picked Laptop. I will show you a QR code. Scan it with your phone, or tap Play on this screen instead.",
+    qr: "Scan this QR code with your phone to open the mission, or just tap Play on this screen and load the drone right here.",
+    // mission steps
+    step1: "Step one. Look at the supplies. Each has a weight and a rupee value. Use plus to add items to the drone, minus to remove them. Your goal: stay under ten kilograms, and deliver as many rupees as possible.",
+    step2: "Step two. Greedy trick. Every item shows its rupees per kilogram. Pick the items with the highest rupees per kilogram first. They give the most value for each kilo of weight.",
+    step3: "Step three. When you are happy with your load, tap Launch delivery. The drone will fly to the hospital and drop the supplies.",
+    firstItem: "Good, you loaded your first item. Keep filling, but watch the weight bar so it does not cross ten kilograms.",
+    nearFull: "Careful, the drone is almost full. One more heavy item may push it over the limit.",
+    over: "Over the limit. The drone cannot carry more than ten kilograms. Remove some items before launch.",
+    timer30: "Hurry. Thirty seconds left. If you are ready, launch now.",
+    hint: "Greedy tip. Sort by rupees per kilogram, and fill the drone with the highest value items first. That is the greedy strategy.",
+    drop: "Step three, done. The drone is launching. It is hovering over the hospital and dropping the supplies now.",
+    resultPerfect: "Outstanding. You delivered the best possible load. The hospital is saved. Master Pilot!",
+    resultGood: "Delivery complete. Good work. For the next mission, reach for the highest rupees per kilogram items first.",
+    resultLight: "Delivery done, but the load was light. Remember the greedy trick: highest rupees per kilogram first.",
+    again: "Let's run it again. Step one: load the supplies under ten kilograms."
   },
   hi: {
-    pick: "पैंडेमिक ड्रोन डिलीवरी। बताइए आप कहां खेल रहे हैं। मोबाइल पर टैप करके सीधे मिशन शुरू करें, या लैपटॉप चुनें और QR कोड पाएं।",
-    qr: "आप लैपटॉप पर हैं। फोन से QR कोड स्कैन करके खेलें, या इसी स्क्रीन पर खेलने के बटन दबाएं।",
-    game: "मिशन ब्रीफिंग। आपका ड्रोन ज़्यादा से ज़्यादा दस किलोग्राम उठा सकता है। छह सामान तैयार हैं। हर एक का वज़न और मूल्य अलग है। प्लस और माइनस से संख्या चुनें। कुल वज़न दस किलोग्राम से ज़्यादा नहीं होना चाहिए, और मूल्य जितना संभव हो उतना ज़्यादा। ग्रीडी तरीका: सबसे पहले जिसका रूपए प्रति किलो सबसे ज़्यादा हो, वो उठाएं। आपके पास एक मिनट तीस सेकंड हैं। तैयार हों तो लॉंच डिलीवरी दबाएं।",
-    over: "सावधान। ड्रोन दस किलोग्राम से भारी है। उड़ान से पहले कुछ सामान हटाएं।",
-    drop: "ड्रोन उड़ रहा है। अस्पताल के ऊपर से गुज़र रहा है। अब सामान छोड़ रहा है।",
-    resultPerfect: "शानदार! आपने सबसे अच्छा लोड डिलीवर किया। अस्पताल बचा। मास्टर पायलट!",
-    resultGood: "डिलीवरी पूरी हुई। अच्छा काम। अगली बार रूपए प्रति किलो ज़्यादा वाले सामान चुनकर बेहतर करें।",
-    resultLight: "डिलीवरी हुई, पर लोड हल्का रहा। याद रखिए: पहले सबसे ज़्यादा रूपए प्रति किलो वाले सामान उठाएं।",
-    hint: "ग्रीडी सलाह: सबसे पहले जिनकी रूपए प्रति किलो दर सबसे ज़्यादा है, उन्हें ड्रोन में भरें।"
+    pick: "पैंडेमिक ड्रोन डिलीवरी में आपका स्वागत है। पहला कदम: मोबाइल चुनें और यहीं खेलें, या लैपटॉप चुनकर फोन में QR कोड स्कैन करें। आप कहां खेल रहे हैं?",
+    pickMobile: "बहुत बढ़िया। आप फोन पर हैं। चलिए ड्रोन में सामान भरते हैं।",
+    pickLaptop: "आपने लैपटॉप चुना। मैं QR कोड दिखाऊंगा। फोन से स्कैन करें, या इसी स्क्रीन पर खेलने के बटन दबाएं।",
+    qr: "इस QR कोड को फोन से स्कैन करके मिशन खोलें, या इसी स्क्रीन पर खेलने के बटन दबाकर यहीं ड्रोन भरें।",
+    step1: "पहला कदम। सामान देखिए। हर एक का वज़न और रूपए में मूल्य है। प्लस से ड्रोन में चीज़ बढ़ाएं, माइनस से घटाएं। लक्ष्य: दस किलोग्राम से कम रहिए, और जितना हो सके उतने रूपए डिलीवर करें।",
+    step2: "दूसरा कदम। ग्रीडी तरिका। हर चीज़ पर उसका रूपए प्रति किलो लिखा है। सबसे पहले जिनकी दर सबसे ज़्यादा हो, उन्हें ही उठाएं। वही हर किलो में सबसे ज़्यादा मूल्य देते हैं।",
+    step3: "तीसरा कदम। जब आप अपना लोड अच्छा समझें, तब लॉंच डिलीवरी दबाएं। ड्रोन अस्पताल तक उड़ेगा और सामान वहां छोड़ेगा।",
+    firstItem: "अच्छा, आपने पहली चीज़ भर दी। और भरते जाइए, पर वज़न की पट्टी को दस किलोग्राम से ऊपर जाने न दें।",
+    nearFull: "सावधान, ड्रोन लगभग भर गया है। एक और भारी चीज़ लिमिट पार कर सकती है।",
+    over: "लिमिट पार हो गई। ड्रोन दस किलोग्राम से ज़्यादा नहीं उठा सकता। उड़ान से पहले कुछ चीज़ें हटाइए।",
+    timer30: "जल्दी कीजिए। सत्तर पंद्रह सेकंड बचे हैं। तैयार हों तो अब ही लॉंच कीजिए।",
+    hint: "ग्रीडी सलाह। रूपए प्रति किलो के हिसाब से क्रम बनाइए, और सबसे पहले ज़्यादा मूल्य वाले भरें। यही ग्रीडी रणनीति है।",
+    drop: "तीसरा कदम, पूरा हुआ। ड्रोन उड़ रहा है। अस्पताल के ऊपर है और अब सामान छोड़ रहा है।",
+    resultPerfect: "अदभुत। आपने सबसे अच्छा लोड डिलीवर किया। अस्पताल बचा। मास्टर पायलट!",
+    resultGood: "डिलीवरी पूरी हुई। अच्छा काम। अगली बार सबसे ज़्यादा रूपए प्रति किलो वाले पहले उठाइए।",
+    resultLight: "डिलीवरी हुई, पर लोड हल्का रहा। याद रखिए: पहले सबसे ज़्यादा रूपए प्रति किलो वाले उठाएं।",
+    again: "फिर से खेलते हैं। पहला कदम: दस किलोग्राम से कम सामान भरिए।"
   }
 };
 let voiceLang = 'en', voiceOn = true;
+let narration = { step: 0, warnedNear: false, warnedOver: false, warned30: false, itemAdded: false };
+
 function speak(key){
   if(!voiceOn || !('speechSynthesis' in window)) return;
   const text = VOICE[voiceLang][key];
@@ -766,20 +816,51 @@ function speak(key){
     speechSynthesis.speak(u);
   }catch(e){}
 }
+function sayIf(key, cond){ if(cond) speak(key); }
+
+function updateSteps(){
+  const w = totals().w;
+  const n = totals().n;
+  const s1 = document.getElementById('st1');
+  const s2 = document.getElementById('st2');
+  const s3 = document.getElementById('st3');
+  s1.className = 'step' + (n===0 ? ' active' : ' done');
+  s2.className = 'step' + (n>0 ? ' active' : '');
+  s3.className = 'step' + (n>0 ? '' : '');
+  if(launched) s3.className = 'step done';
+}
+function runSteps(){
+  narration.step = 1; narration.warnedNear = false; narration.warnedOver = false; narration.warned30 = false;
+  updateSteps();
+  speak('step1');
+  setTimeout(()=>{ if(narration.step===1 && document.getElementById('game').classList.contains('hidden')===false){ narration.step=2; updateSteps(); speak('step2'); } }, 16000);
+  setTimeout(()=>{ if(narration.step===2 && document.getElementById('game').classList.contains('hidden')===false){ narration.step=3; updateSteps(); speak('step3'); } }, 31000);
+}
+function announceLoad(){
+  const t = totals();
+  if(t.n>0 && !narration.itemAdded){ narration.itemAdded = true; speak('firstItem'); }
+  if(t.n===0) narration.itemAdded = false;
+  const near = t.w >= 9 && t.w <= CAPACITY;
+  if(near && !narration.warnedNear){ narration.warnedNear = true; narration.warnedOver = false; setTimeout(()=>speak('nearFull'), 1800); }
+  if(t.w > CAPACITY && !narration.warnedOver){ narration.warnedOver = true; speak('over'); }
+  else if(t.w <= CAPACITY) narration.warnedOver = false;
+  updateSteps();
+}
+
 function toggleVoice(){
   voiceOn = !voiceOn;
   const b = document.getElementById('voicePlay');
   document.getElementById('voiceIcon').textContent = voiceOn ? '🔊' : '🔇';
   document.getElementById('voiceLabel').textContent = voiceOn ? 'Guide' : 'Muted';
   b.classList.toggle('on', voiceOn);
-  if(!voiceOn && 'speechSynthesis' in window) speechSynthesis.cancel();
-  else speak(document.getElementById('game').classList.contains('hidden') ? 'pick' : 'game');
+  if('speechSynthesis' in window && !voiceOn) speechSynthesis.cancel();
+  else if(voiceOn) speak(narration.step>0 && !document.getElementById('game').classList.contains('hidden') ? 'step'+Math.min(3,narration.step) : 'pick');
 }
 function toggleLang(){
   voiceLang = voiceLang==='en' ? 'hi' : 'en';
   document.getElementById('langIcon').textContent = voiceLang==='hi' ? '🇮🇳' : '🇬🇧';
   document.getElementById('langLabel').textContent = voiceLang==='hi' ? 'Hindi' : 'English';
-  if(voiceOn) speak(document.getElementById('game').classList.contains('hidden') ? 'pick' : 'game');
+  if(voiceOn) speak('pick');
 }
 
 buildScene(); buildItems(); resetLoad(true);
